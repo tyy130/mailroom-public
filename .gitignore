@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+rules.yaml
+*.db
+.superpowers/
+.pytest_cache/
+dist/
+build/

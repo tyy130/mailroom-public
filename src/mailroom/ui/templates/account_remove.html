@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="card narrow">
+<h1>Remove {{ acc.address }}?</h1>
+<p>Mailroom will forget this account and delete its {{ 'token' if acc.kind == 'hostinger' else 'password' }} from your keychain.
+Your email stays on the mail server.</p>
+<form method="post" action="/accounts/{{ acc.id }}/remove">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="actions"><button class="danger">Remove</button><a class="btn" href="/accounts">Cancel</a></div>
+</form>
+</section>
+{% endblock %}

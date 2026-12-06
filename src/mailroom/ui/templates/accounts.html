@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="actions" style="justify-content:space-between;align-items:center;margin-top:0">
+  <h1>Accounts</h1><a class="btn primary" href="/accounts/add">Add account</a>
+</div>
+<section class="card">
+{% if rows %}
+<table><tr><th>Account</th><th>Sign-in</th><th>Status</th><th></th></tr>
+{% for r in rows %}
+<tr><td><b>{{ r.address }}</b>{% if r.name %}<div class="muted">{{ r.name }}</div>{% endif %}</td>
+<td>{{ r.kind }}</td>
+<td>{% if r.problem %}<span class="pill warn">{{ r.problem }}</span>{% else %}<span class="pill ok">OK</span>{% endif %}</td>
+<td><a class="btn" href="/accounts/{{ r.id }}/edit">Edit</a> <a class="btn" href="/accounts/{{ r.id }}/remove">Remove</a></td></tr>
+{% endfor %}</table>
+{% else %}
+<p class="muted">No accounts yet. Add one to let Mailroom and your AI agents work with your mail.</p>
+{% endif %}
+</section>
+<p class="muted">Passwords and tokens are kept in your system keychain. Mailroom never shows them again, and AI agents never see them.</p>
+{% endblock %}

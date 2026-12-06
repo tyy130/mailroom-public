@@ -1,0 +1,38 @@
+[project]
+name = "mailroom"
+version = "0.2.0"
+description = "Local mail hub that lets AI agents read, sort and answer email without seeing your passwords"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+readme = "README.md"
+authors = [
+    { name = "TACTICDEV", email = "tyy130@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "dnspython>=2.9.2",
+    "httpx>=0.29.0",
+    "imapclient>=4.3.0",
+    "jinja2>=3.1.6",
+    "keyring>=25.7.0",
+    "mcp>=2.3.0",
+    "python-multipart>=0.0.34",
+    "pyyaml>=6.0.4",
+]
+
+[project.scripts]
+mailroom = "mailroom.cli:main"
+mailroom-app = "mailroom.app:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+markers = ["integration: needs Docker (GreenMail)"]
+addopts = "-m 'not integration'"

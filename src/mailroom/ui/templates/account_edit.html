@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="card narrow">
+<h1>{{ acc.address }}</h1>
+{% if problem %}<div class="flash warn">Problem: {{ problem }}. Enter the password again below to fix it.</div>{% endif %}
+{% if error %}<div class="flash warn">{{ error }}</div>{% endif %}
+<form method="post" action="/accounts/{{ acc.id }}/edit">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if acc.kind == "hostinger" %}
+  <p class="muted">Connected with a Hostinger API token. Paste a new token to replace it.</p>
+  <label>New token</label><input type="password" name="token" autocomplete="off" placeholder="Leave empty to keep the current one">
+  {% else %}
+  <label>Your name (shown to people you email)</label><input type="text" name="display_name" value="{{ acc.display_name }}">
+  <label>New password</label><input type="password" name="password" autocomplete="off" placeholder="Leave empty to keep the current one">
+  {% with imap=acc.imap, smtp=acc.smtp, username=acc.username or acc.address, open_servers=false %}{% include "_servers.html" %}{% endwith %}
+  {% endif %}
+  <div class="actions"><button class="primary">Save</button><a class="btn" href="/accounts">Cancel</a></div>
+</form>
+</section>
+{% endblock %}

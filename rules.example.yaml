@@ -1,0 +1,22 @@
+# Copy to ~/.config/mailroom/rules.yaml. Every mailbox not listed here is drafts-only.
+global_daily_cap: 100          # auto-replies per day across all mailboxes
+defaults:
+  mode: draft                  # draft | auto
+  daily_auto_cap: 10
+  thread_cooldown_hours: 24
+  mark_seen: false             # watcher leaves mail unread
+  fyi_alerts: true
+mailboxes:
+  support@example.com:
+    mode: auto
+    daily_auto_cap: 20
+    auto_rules:
+      - name: hours-and-pricing
+        when: "Asks only about business hours, location or listed prices"
+        senders: any            # 'any', or a list of addresses/domains. Leaving it out allows nobody.
+  bookings@example.com:
+    mode: auto
+    auto_rules:
+      - name: confirm-known-client
+        when: "A known client confirms or asks to confirm an existing booking"
+        senders: [clientco.com]

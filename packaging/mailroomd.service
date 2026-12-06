@@ -1,0 +1,15 @@
+[Unit]
+Description=Mailroom: local mail hub for AI agents
+After=network-online.target graphical-session.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Point this at your checkout's virtual environment (created by `uv sync`).
+ExecStart=%h/mailroom/.venv/bin/python -m mailroom.daemon
+Restart=on-failure
+RestartSec=30
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=default.target

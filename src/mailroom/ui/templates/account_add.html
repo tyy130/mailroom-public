@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="card narrow">
+<h1>Add an account</h1>
+{% if error %}<div class="flash warn">{{ error }}</div>{% endif %}
+{% if not det %}
+<form method="post" action="/accounts/add/detect">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="address">Email address</label>
+  <input type="email" id="address" name="address" value="{{ address }}" required autofocus>
+  <div class="actions"><button class="primary">Continue</button><a class="btn" href="/accounts">Cancel</a></div>
+</form>
+{% elif det.unsupported == "microsoft" %}
+<p><b>{{ address }}</b> is a Microsoft account (Outlook.com, Hotmail or Microsoft 365).</p>
+<p class="note">Microsoft accounts are not supported yet. Microsoft no longer lets apps sign in with a password, and "Sign in with Microsoft" is coming in a later version.</p>
+<div class="actions"><a class="btn" href="/accounts/add">Use another address</a></div>
+{% else %}
+<form method="post" action="/accounts/add/save">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="address" value="{{ address }}">
+  <p><b>{{ address }}</b></p>
+  {% if "hostinger" in det.options %}
+  <p class="note">This address is on Hostinger. The safest way to connect it is an <b>API token</b>: in hPanel open
+  Emails → your domain → Agentic Mail → API access, create a token and paste it here. One token covers every mailbox on the domain.</p>
+  <label><input type="radio" name="method" value="hostinger" {{ 'checked' if f.get('method','hostinger') == 'hostinger' }}> Use an API token (recommended)</label>
+  <input type="password" name="token" autocomplete="off" placeholder="API token">
+  <label><input type="radio" name="method" value="imap" {{ 'checked' if f.get('method') == 'imap' }}> Use the mailbox password</label>
+  {% else %}
+  <input type="hidden" name="method" value="imap">
+  {% endif %}
+  {% if det.note == "gmail_app_password" %}
+  <p class="note">Gmail needs an <b>app password</b>, not your normal password. Turn on 2-Step Verification for your Google account,
+  then create an app password at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> and paste it below.</p>
+  {% endif %}
+  <label for="display_name">Your name (shown to people you email)</label>
+  <input type="text" id="display_name" name="display_name" value="{{ f.get('display_name','') }}">
+  <label for="password">Password</label>
+  <input type="password" id="password" name="password" autocomplete="off">
+  {% if det.note == "guessed" %}<p class="muted">We couldn't look up this provider's settings, so these are our best guess. Check them if sign-in fails.</p>{% endif %}
+  {% with imap=det.imap, smtp=det.smtp, username=f.get('username') or det.username or address, open_servers=(det.note == 'guessed' or error) %}{% include "_servers.html" %}{% endwith %}
+  <div class="actions"><button class="primary">Test and save</button><a class="btn" href="/accounts">Cancel</a></div>
+  <p class="muted">Mailroom signs in once to check, then keeps the password in your system keychain.</p>
+</form>
+{% endif %}
+</section>
+{% endblock %}

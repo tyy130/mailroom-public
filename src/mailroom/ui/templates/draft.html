@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="card">
+  <p class="muted">From <b>{{ d.mailbox }}</b> to <b>{{ d.to }}</b> · {{ d.reason }}</p>
+  <h1>{{ d.subject }}</h1>
+  {% if d.status == "pending" %}
+  <form method="post" action="/drafts/{{ d.id }}/send">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="body">Reply</label>
+    <textarea id="body" name="body">{{ d.body }}</textarea>
+    <div class="actions">
+      <button class="primary">Send</button>
+      <button formaction="/drafts/{{ d.id }}/save">Save changes</button>
+      <button formaction="/drafts/{{ d.id }}/ignore" class="danger">Ignore</button>
+      <a class="btn" href="/">Back</a>
+    </div>
+  </form>
+  {% else %}
+  <pre class="note" style="white-space:pre-wrap">{{ d.body }}</pre>
+  <p><span class="pill">{{ d.status }}</span> <a href="/">Back</a></p>
+  {% endif %}
+</section>
+{% endblock %}

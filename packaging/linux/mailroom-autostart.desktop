@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mailroom
+Comment=Start Mailroom in the background
+Exec=mailroom-app --background
+Icon=mailroom
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=5

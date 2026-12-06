@@ -1,0 +1,15 @@
+Package: mailroom
+Version: @VERSION@
+Section: mail
+Priority: optional
+Architecture: amd64
+Depends: python3 (>= 3.12), python3-gi, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1, libnotify-bin
+Recommends: gnome-keyring
+Installed-Size: @SIZE@
+Maintainer: TACTICDEV <tyy130@users.noreply.github.com>
+Homepage: https://github.com/tyy130/mailroom
+Description: Mail hub that lets AI agents read and answer email safely
+ Mailroom connects your mail accounts (IMAP/SMTP or Hostinger) and lets AI
+ agents such as Claude, Codex and Hermes read, sort and answer mail through
+ local tools, without ever seeing your passwords. Replies start as drafts you
+ approve; automatic replies only happen under rules you set.

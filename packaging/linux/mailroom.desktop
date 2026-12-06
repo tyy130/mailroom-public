@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mailroom
+GenericName=Mail hub for AI agents
+Comment=Let your AI agents read and answer email without seeing your passwords
+Exec=mailroom-app
+Icon=mailroom
+Terminal=false
+Categories=Network;Email;Office;
+Keywords=email;mail;ai;agent;
+StartupNotify=false

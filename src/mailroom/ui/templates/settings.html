@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Settings</h1>
+{% if error %}<div class="flash warn">{{ error }}</div>{% endif %}
+<form method="post" action="/settings">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<section class="card">
+  <h2>Automatic triage</h2>
+  <p class="muted">When new mail arrives, an AI can sort it, draft replies for you to approve, and (only where you allow it) answer simple questions.</p>
+  {% for v, label in [("auto", "Automatic: use Claude Code if it's installed"), ("claude", "Claude Code"), ("off", "Off: new mail just shows here, and your AI agents work when you ask")] %}
+  <label style="font-weight:400"><input type="radio" name="triage_engine" value="{{ v }}" {{ 'checked' if s.triage_engine == v }}> {{ label }}</label>
+  {% endfor %}
+  <p class="muted">Claude Code is {{ "installed" if claude_found else "not installed on this computer" }}.</p>
+  <label for="poll">Check for new mail every (seconds)</label>
+  <input type="number" id="poll" name="poll_seconds" min="60" max="3600" value="{{ s.poll_seconds }}">
+</section>
+<section class="card">
+  <h2>Phone alerts</h2>
+  <p class="muted">Get a notification on your phone when a draft is waiting. Install the free <b>ntfy</b> app, subscribe to a topic name only you know, and enter it here.
+  Alerts never include the text of your email.</p>
+  <label for="topic">Alert topic</label>
+  <input type="text" id="topic" name="ntfy_topic" value="{{ s.ntfy_topic or '' }}" placeholder="for example mailroom-8f3k2q9z" autocomplete="off">
+  {% if s.ntfy_topic %}<div class="actions"><button formaction="/settings/test-alert">Send a test alert</button></div>{% endif %}
+  <details {{ 'open' if s.phone_actions }}><summary>Advanced: approve drafts from your phone</summary>
+    <p class="muted">Adds Send and Ignore buttons to phone alerts. Needs <b>Tailscale</b> on this computer and your phone
+    ({{ "found" if tailscale_found else "not found on this computer" }}). The buttons only work over your private Tailscale network.</p>
+    <label style="font-weight:400"><input type="checkbox" name="phone_actions" value="1" {{ 'checked' if s.phone_actions }}> Add Send and Ignore buttons to phone alerts</label>
+  </details>
+</section>
+<div class="actions"><button class="primary">Save settings</button></div>
+</form>
+{% endblock %}
