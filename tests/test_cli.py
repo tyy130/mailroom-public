@@ -75,6 +75,24 @@ def test_install_clients_dry_run_writes_nothing(paths, tmp_path, monkeypatch, ca
     assert keystore.local_token(paths, "interactive") not in out  # token shown only as a file reference
 
 
+def test_install_clients_without_claude_configures_codex(paths, tmp_path, monkeypatch, capsys):
+    home = tmp_path / "home"
+    config = home / ".codex" / "config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text("model = 'x'\n")
+    monkeypatch.setattr(cli, "HOME", home)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    assert cli.main(["install-clients", "--apply"]) == 0
+    token = keystore.local_token(paths, "interactive")
+    assert f"Bearer {token}" in config.read_text()
+    assert next(config.parent.glob("config.toml.bak-*")).read_text() == "model = 'x'\n"
+    assert cli.main(["install-clients", "--apply"]) == 0
+    assert config.read_text().count("[mcp_servers.mailroom]") == 1
+    out = capsys.readouterr().out
+    assert "Claude Code: not installed, skipped" in out and "Codex: added" in out
+    assert token not in out
+
+
 def test_pause_resume(paths):
     assert cli.main(["pause"]) == 0
     assert (paths.state_dir / "paused").exists()

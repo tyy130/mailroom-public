@@ -25,6 +25,15 @@ docker run --rm -v "$PWD/dist:/dist:ro" ubuntu:24.04 bash -euo pipefail -c "
     test \"\$(curl -s -o /dev/null -w %{http_code} http://127.0.0.1:8736/static/style.css)\" = 200
     curl -s http://127.0.0.1:8736/ | grep -q \"Open Mailroom from your app menu\"
     test \"\$(curl -s -o /dev/null -w %{http_code} http://127.0.0.1:8737/mcp)\" = 401
+    test \"\$(curl -s -o /dev/null -w %{http_code} -H \"Host: untrusted.example\" http://127.0.0.1:8738/)\" = 400
+    login_url=\$(python3 -I -c \"import sys; sys.path.insert(0, \\\"/opt/mailroom/lib\\\"); from mailroom import control; print(control.ask(control.socket_path(), \\\"login-link\\\"))\")
+    curl -fsSL -c /tmp/mailroom-cookies \"\$login_url\" | grep -q \"Welcome to Mailroom\"
+    curl -fsS -b /tmp/mailroom-cookies http://127.0.0.1:8736/settings | grep -q \"Connect your AI\"
+    mkdir -p \$HOME/.codex
+    touch \$HOME/.codex/config.toml
+    mailroom install-clients --apply >/tmp/connect.log
+    grep -q \"Codex: added\" /tmp/connect.log
+    grep -q \"mcp_servers.mailroom\" \$HOME/.codex/config.toml
     mailroom-app open >/tmp/open.log 2>&1 || true
     if grep -q /login/ /tmp/open.log; then echo \"login link leaked to stdout\"; exit 1; fi
     mailroom-app quit

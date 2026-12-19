@@ -77,7 +77,7 @@ class Core:
     # ---- lifecycle ----
     def start(self) -> None:
         apps = [(build_mcp_app(self.actions, self.registry, self.store, self.itok, self.wtok, self.scope), self.mcp_port),
-                (build_action_app(self.actions, self.store, self.paths), self.action_port)] + self._extra
+                (build_action_app(self.actions, self.store, self.paths, port=self.action_port), self.action_port)] + self._extra
         # Pin protocol implementations: "auto" picks up whatever httptools/websockets the OS ships
         # (Mint 22's websockets lacks the API uvicorn expects and crashed start-up). No route uses websockets.
         self._servers = [_Server(uvicorn.Config(a, host="127.0.0.1", port=p, log_level="warning",

@@ -15,9 +15,16 @@
   <input type="number" id="poll" name="poll_seconds" min="60" max="3600" value="{{ s.poll_seconds }}">
 </section>
 <section class="card">
+  <h2>Connect your AI</h2>
+  <p class="muted">Open Claude Code, Codex or Hermes once, then preview and apply the Mailroom connection from your terminal.</p>
+  <pre>mailroom install-clients
+mailroom install-clients --apply</pre>
+  <p class="muted">Restart your AI client, then ask it to list your Mailroom mailboxes. Connected interactive agents can read and send mail.</p>
+</section>
+<section class="card">
   <h2>Phone alerts</h2>
   <p class="muted">Get a notification on your phone when a draft is waiting. Install the free <b>ntfy</b> app, subscribe to a topic name only you know, and enter it here.
-  Alerts never include the text of your email.</p>
+  Alerts can include sender names, subjects and short summaries sent to your chosen ntfy service.</p>
   <label for="topic">Alert topic</label>
   <input type="text" id="topic" name="ntfy_topic" value="{{ s.ntfy_topic or '' }}" placeholder="for example mailroom-8f3k2q9z" autocomplete="off">
   {% if s.ntfy_topic %}<div class="actions"><button formaction="/settings/test-alert">Send a test alert</button></div>{% endif %}

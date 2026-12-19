@@ -139,8 +139,14 @@ def cmd_install_clients(paths: Paths, apply: bool) -> int:
         print("Phone buttons (tailnet only; may need sudo or tailscale operator rights):")
         print(f"  {tailscale}")
         return 0
-    rc = subprocess.run(claude_cmd, capture_output=True, text=True)
-    print("Claude Code:", "added" if rc.returncode == 0 else f"failed: {rc.stderr.strip()[:200]}")
+    if shutil.which("claude"):
+        try:
+            rc = subprocess.run(claude_cmd, capture_output=True, text=True, timeout=30)
+            print("Claude Code:", "added" if rc.returncode == 0 else "could not add Mailroom; check your MCP configuration")
+        except (OSError, subprocess.TimeoutExpired):
+            print("Claude Code: could not run the MCP setup command")
+    else:
+        print("Claude Code: not installed, skipped")
     if codex_cfg.exists():
         text = codex_cfg.read_text()
         if "[mcp_servers.mailroom]" in text:
@@ -149,6 +155,8 @@ def cmd_install_clients(paths: Paths, apply: bool) -> int:
             _backup(codex_cfg)
             codex_cfg.write_text(text.rstrip("\n") + "\n" + _codex_block(token))
             print("Codex: added")
+    else:
+        print("Codex: configuration not found; open Codex once, then retry")
     if hermes_cfg.exists():
         lines = hermes_cfg.read_text().splitlines(keepends=True)
         if any(l.startswith("  mailroom:") for l in lines):
@@ -162,6 +170,8 @@ def cmd_install_clients(paths: Paths, apply: bool) -> int:
                 lines.insert(idx + 1, _hermes_block(token))
             hermes_cfg.write_text("".join(lines))
             print("Hermes: added")
+    else:
+        print("Hermes: configuration not found, skipped")
     print(f"Now run (tailnet only): {tailscale}")
     return 0
 

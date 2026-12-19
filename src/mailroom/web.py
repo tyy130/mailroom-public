@@ -3,13 +3,16 @@ from __future__ import annotations
 
 import hmac
 from html import escape
+from urllib.parse import urlsplit
 
 from starlette.applications import Starlette
+from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, PlainTextResponse
 from starlette.routing import Route
 
 from .actions import Actions
+from .settings import ACTION_PORT
 from .store import Store
 
 _NOT_FOUND = "Not found"
@@ -23,7 +26,7 @@ padding:.75rem;border-radius:6px}}button{{font-size:1rem;padding:.6rem 1.2rem;ma
 <p class="meta">Why: {reason}</p><pre>{body}</pre>{controls}</body></html>"""
 
 
-def build_action_app(actions: Actions, store: Store, paths=None) -> Starlette:
+def build_action_app(actions: Actions, store: Store, paths=None, port: int = ACTION_PORT) -> Starlette:
     async def act(request: Request):
         p = request.path_params
         if p["verb"] == "send":
@@ -55,11 +58,25 @@ def build_action_app(actions: Actions, store: Store, paths=None) -> Starlette:
     async def status(request: Request):
         return HTMLResponse(status_html(actions, store, paths))
 
-    return Starlette(routes=[
+    app = Starlette(routes=[
         Route("/", status, methods=["GET"]),
         Route("/act/{id}/{nonce}/{verb}", act, methods=["POST"]),
         Route("/draft/{id}/{nonce}", draft, methods=["GET"]),
     ])
+
+    async def guard_host(request: Request, call_next):
+        # The status page contains draft approval links. Reject DNS rebinding
+        # from foreign websites, while allowing the configured Tailscale proxy.
+        hosts = {"127.0.0.1", "localhost", f"127.0.0.1:{port}", f"localhost:{port}"}
+        if actions.notifier.action_base:
+            tailnet = urlsplit(actions.notifier.action_base)
+            hosts.update((tailnet.netloc.lower(), tailnet.hostname or ""))
+        if request.headers.get("host", "").lower() not in hosts:
+            return PlainTextResponse("bad host", status_code=400)
+        return await call_next(request)
+
+    app.add_middleware(BaseHTTPMiddleware, dispatch=guard_host)
+    return app
 
 
 _STATUS = """<!doctype html><html><head><meta charset="utf-8">
