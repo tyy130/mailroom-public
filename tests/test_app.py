@@ -8,11 +8,14 @@ class FakeCore:
         self.started = self.stopped = False
         self.servers = []
         self.paused = False
+        self.ui_port = 8736
 
     def add_server(self, a, port):
         self.servers.append(port)
 
-    def start(self):
+    def start(self, ui_factory=None):
+        if ui_factory:
+            self.add_server(ui_factory(self.ui_port), self.ui_port)
         self.started = True
 
     def stop(self):

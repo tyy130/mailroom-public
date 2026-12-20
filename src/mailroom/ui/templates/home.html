@@ -1,63 +1,61 @@
 {% extends "base.html" %}
+{% block title %}Overview · Mailroom{% endblock %}
 {% block body %}
 <meta http-equiv="refresh" content="60">
+<header class="page-heading">
+  <div><h1>Overview</h1><p class="muted">Your mailboxes, activity and replies awaiting approval.</p></div>
+  <a class="btn" href="/accounts">Manage accounts</a>
+</header>
 {% if core_status == "keyring_locked" %}
-<div class="flash warn">Your keyring is locked, so Mailroom can't read your saved passwords yet. Unlock it (log in to your desktop) and mail watching starts by itself.</div>
-{% elif core_status == "starting" %}
-<div class="flash">Mailroom is starting…</div>
-{% endif %}
-<section class="stats">
+<div class="flash warn">Your keyring is locked. Unlock it by signing in to your desktop to resume mail watching.</div>
+{% elif core_status == "starting" %}<div class="flash">Mailroom is starting…</div>{% endif %}
+<section class="stats" aria-label="Mailroom status">
   <div class="card stat">
-    <span class="muted">Watcher</span>
+    <span class="label">Watcher</span>
     {% if s.watcher_paused %}<b>Paused</b>
-    <form method="post" action="/watcher/resume" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Resume</button></form>
+    <div class="stat-bottom"><form method="post" action="/watcher/resume" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="compact">Resume</button></form></div>
     {% else %}<b>Watching</b>
-    <form method="post" action="/watcher/pause" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Pause</button></form>
+    <div class="stat-bottom"><span class="pill ok">Active</span><form method="post" action="/watcher/pause" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="compact">Pause</button></form></div>
     {% endif %}
   </div>
-  <div class="card stat"><span class="muted">Drafts waiting</span><b>{{ s.drafts|length }}</b></div>
-  <div class="card stat"><span class="muted">Sent today</span><b>{{ s.sends_today }}</b><span class="muted">{{ s.auto_today }} automatic</span></div>
+  <div class="card stat"><span class="label">Drafts waiting</span><b>{{ s.drafts|length }}</b><span class="muted small">Awaiting approval</span></div>
+  <div class="card stat"><span class="label">Sent today</span><b>{{ s.sends_today }}</b><span class="muted small">{{ s.auto_today }} automatic</span></div>
 </section>
-
-{% if s.paused %}
+{% if triage.pending or triage.error %}
 <section class="card">
-  <h2>Accounts that need attention</h2>
-  <table>{% for acc, why in s.paused %}
-  <tr><td><b>{{ acc }}</b></td><td>{{ why }}</td><td><a class="btn" href="/accounts">Fix</a></td></tr>
-  {% endfor %}</table>
+  <div class="card-head with-action"><div><h2>Triage queue</h2><p class="muted">{{ triage.pending }} {{ 'message' if triage.pending == 1 else 'messages' }} waiting for triage</p></div><span class="pill {{ 'warn' if triage.error else 'ok' }}">{{ 'Retry scheduled' if triage.error else 'Pending' }}</span></div>
+  {% if triage.help %}<p class="note">{{ triage.help }}{% if triage.next_retry %}<br><span class="muted small">Scheduled retry: {{ triage.next_retry }}</span>{% endif %}</p>{% endif %}
+  {% if not triage.enabled %}<p class="muted">Automatic triage is disabled. Enable it in Settings to continue processing the queue.</p>{% endif %}
+  <div class="actions"><form method="post" action="/watcher/retry" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Retry now</button></form><a class="btn" href="/settings">Settings</a></div>
 </section>
 {% endif %}
-
+{% if s.paused %}
 <section class="card">
-  <h2>Drafts waiting for you</h2>
+  <div class="card-head"><h2>Accounts that need attention</h2><p class="muted">Reconnect these accounts to resume mail watching.</p></div>
+  <div class="table-wrap"><table>{% for acc, why in s.paused %}<tr><td><b>{{ acc }}</b></td><td>{{ why }}</td><td><a class="btn compact" href="/accounts">Fix account</a></td></tr>{% endfor %}</table></div>
+</section>
+{% endif %}
+<section class="card">
+  <div class="card-head"><h2>Drafts waiting for you</h2><p class="muted">Review the recipient and reply before sending.</p></div>
   {% if s.drafts %}
-  <table><tr><th>To</th><th>Subject</th><th>Why</th><th>Age</th><th></th></tr>
-  {% for d in s.drafts %}
-  <tr><td>{{ d.to }}<div class="muted">from {{ d.mailbox }}</div></td><td>{{ d.subject }}</td><td>{{ d.reason }}</td>
-  <td>{{ d.age }}</td><td><a class="btn primary" href="/drafts/{{ d.id }}">Review</a></td></tr>
-  {% endfor %}</table>
-  {% else %}<p class="muted">Nothing waiting.</p>{% endif %}
+  <div class="table-wrap"><table><tr><th>To</th><th>Subject</th><th>Reason</th><th>Age</th><th></th></tr>
+    {% for d in s.drafts %}<tr><td><b>{{ d.to }}</b><div class="muted">from {{ d.mailbox }}</div></td><td>{{ d.subject }}</td><td>{{ d.reason }}</td><td>{{ d.age }}</td><td><a class="btn primary compact" href="/drafts/{{ d.id }}">Review</a></td></tr>{% endfor %}
+  </table></div>
+  {% else %}<div class="empty-state"><h3>You're all caught up</h3><p class="muted">New drafts will appear here when they need your approval.</p></div>{% endif %}
 </section>
-
 <section class="card">
-  <h2>Mailboxes</h2>
+  <div class="card-head with-action"><div><h2>Mailboxes</h2><p class="muted">Mailbox-level sending controls.</p></div><a class="btn compact" href="/accounts/add">Add account</a></div>
   {% if s.boxes %}
-  <table><tr><th>Address</th><th>Sending</th><th>Automatic today</th></tr>
-  {% for b in s.boxes %}
-  <tr><td>{{ b.address }}</td>
-  <td>{% if b.auto %}<span class="pill ok">auto-reply</span> {{ b.rules|join(", ") or "no rules" }}{% else %}<span class="pill">drafts only</span>{% endif %}</td>
-  <td>{{ b.today }}</td></tr>
-  {% endfor %}</table>
-  {% else %}<p class="muted">No mailboxes yet. <a href="/accounts/add">Add an account</a>.</p>{% endif %}
+  <div class="table-wrap"><table><tr><th>Address</th><th>Sending</th><th>Automatic today</th></tr>
+  {% for b in s.boxes %}<tr><td><b>{{ b.address }}</b></td><td>{% if b.auto %}<span class="pill ok">Auto-reply</span><div class="muted">{{ b.rules|join(", ") or "no rules" }}</div>{% else %}<span class="pill">Drafts only</span>{% endif %}</td><td>{{ b.today }}</td></tr>{% endfor %}</table></div>
+  {% else %}<div class="empty-state"><p class="muted">No mailboxes yet. <a href="/accounts/add">Add an account</a>.</p></div>{% endif %}
 </section>
-
 <section class="card">
-  <h2>Recently sent</h2>
+  <div class="card-head"><h2>Recently sent</h2><p class="muted">Latest outbound activity through Mailroom.</p></div>
   {% if s.recent %}
-  <table><tr><th>When</th><th>From</th><th>To</th><th>Subject</th><th>How</th></tr>
-  {% for x in s.recent %}<tr><td>{{ x.age }}</td><td>{{ x.mailbox }}</td><td>{{ x.to }}</td><td>{{ x.subject }}</td><td>{{ x.how }}</td></tr>{% endfor %}
-  </table>
-  {% else %}<p class="muted">Nothing sent yet.</p>{% endif %}
+  <div class="table-wrap"><table><tr><th>When</th><th>From</th><th>To</th><th>Subject</th><th>How</th></tr>
+  {% for x in s.recent %}<tr><td>{{ x.age }}</td><td>{{ x.mailbox }}</td><td>{{ x.to }}</td><td>{{ x.subject }}</td><td>{{ x.how }}</td></tr>{% endfor %}</table></div>
+  {% else %}<div class="empty-state"><p class="muted">Nothing sent yet.</p></div>{% endif %}
 </section>
-<p class="muted">Updated {{ s.now }}. Refreshes every minute.</p>
+<p class="muted small">Updated {{ s.now }} · refreshes every minute</p>
 {% endblock %}

@@ -21,6 +21,7 @@ def routes(ui, page, action) -> list:
     def render(request, error="", status=200, s=None):
         return ui.render(request, "settings.html", status=status, s=s or core.settings, error=error,
                          claude_found=bool(shutil.which("claude")), tailscale_found=bool(shutil.which("tailscale")),
+                         phone_status_url=getattr(core, "phone_status_url", ""),
                          **flash(request))
 
     @page
@@ -30,6 +31,7 @@ def routes(ui, page, action) -> list:
     @action
     async def save(request: Request, form):
         engine = str(form.get("triage_engine", "auto"))
+        model = str(form.get("triage_model", core.settings.triage_model))
         topic = str(form.get("ntfy_topic", "")).strip()
         try:
             poll = int(form.get("poll_seconds", 120))
@@ -37,11 +39,13 @@ def routes(ui, page, action) -> list:
             poll = -1
         if engine not in ENGINES:
             return render(request, "Pick a triage option.")
+        if model not in ("haiku", "sonnet", core.settings.triage_model):
+            return render(request, "Pick a background triage model.")
         if not 60 <= poll <= 3600:
             return render(request, "How often to check must be between 60 and 3600 seconds (1 minute to 1 hour).")
         if topic and not TOPIC.match(topic):
             return render(request, "The alert topic can only use letters, numbers, - and _, 6 to 64 characters.")
-        s = core.settings.with_(triage_engine=engine, poll_seconds=poll, ntfy_topic=topic or None,
+        s = core.settings.with_(triage_engine=engine, triage_model=model, poll_seconds=poll, ntfy_topic=topic or None,
                                 phone_actions=bool(form.get("phone_actions")))
         await run_in_threadpool(core.apply_settings, s)
         return RedirectResponse("/settings?msg=settings", status_code=303)

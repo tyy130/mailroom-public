@@ -51,7 +51,7 @@ def env(tmp_path):
     store = Store(tmp_path / "m.db")
     runner, notifier, clock = FakeRunner(), FakeNotifier(), Clock()
     runner.store = store
-    w = Watcher(reg, store, runner, notifier, sleep=lambda s: None, clock=clock, paths=paths)
+    w = Watcher(reg, store, runner, notifier, sleep=lambda s: None, clock=clock, wall_clock=clock, paths=paths)
     return w, cx, cy, store, runner, notifier, clock, paths
 
 
@@ -88,16 +88,50 @@ def test_more_new_than_per_page_none_skipped(env):
     assert [m["uid"] for m in env[4].batches[0]] == list(range(1, 16))
 
 
-def test_runner_failure_retries_once_then_advances_and_alerts(env):
-    w, cx, cy, store, runner, notifier, *_ = env
+def test_runner_failure_is_queued_and_alerts_only_after_a_second_failed_cycle(env):
+    w, cx, cy, store, runner, notifier, clock, _ = env
     w.cycle()
     cx.add("AC1", 1)
     runner.results = [False, False]
     w.cycle()
     assert len(runner.batches) == 2
     assert store.get_seen("support@x.com") == 1
-    assert "triage failed for 1 message" in notifier.sent[-1]["message"]
+    assert store.triage_status()["pending"] == 1
+    assert notifier.sent == []
+    w.cycle()
+    assert len(runner.batches) == 2
+    clock.t += 61
+    runner.results = [False, False]
+    w.cycle()
+    assert "Triage waiting to retry" in notifier.sent[-1]["message"]
     assert notifier.sent[-1]["priority"] == "high"
+    w.retry_now()
+    w.cycle()
+    assert store.triage_status()["pending"] == 0
+    assert len(notifier.sent) == 1
+
+
+def test_network_failure_defers_new_mail_without_repeated_notifications_and_recovers_after_restart(env):
+    w, cx, cy, store, runner, notifier, clock, paths = env
+    w.cycle()
+    cx.add("AC1", 1)
+    runner.last_failure = "network"
+    runner.results = [False]
+    w.cycle()
+    assert len(runner.batches) == 1 and store.triage_status()["error"] == "network"
+    cy.add("AC2", 1)
+    w.cycle()
+    assert len(runner.batches) == 1 and store.triage_status()["pending"] == 2
+    restarted = Watcher(w.registry, store, runner, notifier, paths=paths, sleep=lambda s: None,
+                        clock=clock, wall_clock=clock)
+    restarted.cycle()
+    assert len(runner.batches) == 1
+    clock.t += 61
+    runner.last_failure = None
+    restarted.cycle()
+    assert store.triage_status()["pending"] == 0
+    assert len(notifier.sent) == 0
+    assert len(runner.batches[-1]) == 2
 
 
 def test_runner_failure_then_success_on_retry(env):
@@ -217,6 +251,44 @@ def test_runner_timeout_returns_false(tmp_path, monkeypatch):
         raise subprocess.TimeoutExpired("claude", 1)
     monkeypatch.setattr(subprocess, "run", boom)
     assert r.run([{"mailbox": "s@x.com", "uid": 1}]) is False
+    assert r.last_failure == "timeout"
+
+
+def test_runner_classifies_dns_failure_without_logging_provider_output(tmp_path, monkeypatch, caplog):
+    import subprocess
+    r = ClaudeRunner("http://x/mcp/watcher", "W", work_dir=tmp_path)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess(
+        a[0], 1, stdout="private message content", stderr="API Error: Can't reach the API server (ENOTFOUND)"))
+    assert r.run([{"mailbox": "s@x.com", "uid": 1}]) is False
+    assert r.last_failure == "network"
+    assert "private message content" not in caplog.text
+
+
+def test_claude_quota_uses_reported_reset_time(env):
+    from datetime import datetime, timezone
+    from mailroom.triage import failure_kind, quota_retry_at
+    output = "You've hit your 5-hour limit · resets 4:40pm (America/Los_Angeles) · out of usage credits"
+    now = datetime(2026, 12, 19, 23, 0, tzinfo=timezone.utc)
+    reset = datetime(2026, 12, 20, 0, 41, tzinfo=timezone.utc).timestamp()
+    assert failure_kind(output) == "rate_limit"
+    assert quota_retry_at(output, now) == reset
+    w, cx, cy, store, runner, notifier, clock, _ = env
+    clock.t = now.timestamp()
+    w.cycle()
+    cx.add("AC1", 1)
+    runner.last_failure = "rate_limit"
+    runner.retry_at = reset
+    runner.results = [False]
+    w.cycle()
+    assert len(runner.batches) == 1 and store.triage_status()["retry_at"] == reset
+    clock.t += 901
+    cy.add("AC2", 1)
+    w.cycle()
+    assert len(runner.batches) == 1 and notifier.sent == []
+    clock.t = reset
+    runner.last_failure = None
+    w.cycle()
+    assert store.triage_status()["pending"] == 0 and len(runner.batches[-1]) == 2
 
 
 def test_uidvalidity_change_resets_seen_without_triage(env):

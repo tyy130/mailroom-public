@@ -1,21 +1,28 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}Mailroom{% endblock %}</title>
-<link rel="stylesheet" href="/static/style.css">
-</head><body>
-<header class="top">
-  <a class="brand" href="/">Mailroom</a>
-  {% if csrf %}
-  <nav>
-    <a href="/" class="{{ 'on' if path == '/' }}">Home</a>
-    <a href="/accounts" class="{{ 'on' if path.startswith('/accounts') }}">Accounts</a>
-    <a href="/settings" class="{{ 'on' if path.startswith('/settings') }}">Settings</a>
-  </nav>
-  {% endif %}
-</header>
-<main>
-{% if message %}<div class="flash {{ message_kind or 'ok' }}">{{ message }}</div>{% endif %}
-{% block body %}{% endblock %}
-</main>
-</body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}Mailroom{% endblock %}</title>
+  <link rel="icon" href="/assets/mailroom.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="{{ 'authenticated' if csrf else 'guest' }}">
+  <header class="top">
+    <a class="brand" href="/"><img src="/assets/mailroom.svg" width="34" height="34" alt="">Mailroom</a>
+    {% if csrf %}
+    <nav aria-label="Main navigation">
+      <a href="/" class="{{ 'on' if path == '/' or path.startswith('/drafts') }}" {% if path == '/' or path.startswith('/drafts') %}aria-current="page"{% endif %}>Overview</a>
+      <a href="/accounts" class="{{ 'on' if path.startswith('/accounts') }}" {% if path.startswith('/accounts') %}aria-current="page"{% endif %}>Accounts</a>
+      <a href="/settings" class="{{ 'on' if path.startswith('/settings') }}" {% if path.startswith('/settings') %}aria-current="page"{% endif %}>Settings</a>
+    </nav>
+    {% endif %}
+  </header>
+  <div class="main-shell">
+    <main>
+      {% if message %}<div role="status" class="flash {{ message_kind or 'ok' }}">{{ message }}</div>{% endif %}
+      {% block body %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

@@ -47,6 +47,7 @@ def make_core(tmp_path, with_domain=True):
         accounts=AccountStore(paths), settings=state["settings"], state=state,
         watcher_paused=lambda: state["paused"], pause_watcher=lambda: state.update(paused=True),
         resume_watcher=lambda: state.update(paused=False), reload_accounts=reload_accounts,
+        retry_triage=store.retry_triage_now,
         apply_settings=apply_settings)
     return core
 

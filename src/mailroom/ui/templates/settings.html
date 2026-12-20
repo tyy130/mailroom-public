@@ -1,39 +1,73 @@
 {% extends "base.html" %}
+{% block title %}Settings · Mailroom{% endblock %}
 {% block body %}
-<h1>Settings</h1>
-{% if error %}<div class="flash warn">{{ error }}</div>{% endif %}
+<header class="page-heading">
+  <div><h1>Settings</h1><p class="muted">Manage triage, connected AI clients and phone alerts.</p></div>
+</header>
+{% if error %}<div role="alert" class="flash warn">{{ error }}</div>{% endif %}
 <form method="post" action="/settings">
-<input type="hidden" name="csrf" value="{{ csrf }}">
-<section class="card">
-  <h2>Automatic triage</h2>
-  <p class="muted">When new mail arrives, an AI can sort it, draft replies for you to approve, and (only where you allow it) answer simple questions.</p>
-  {% for v, label in [("auto", "Automatic: use Claude Code if it's installed"), ("claude", "Claude Code"), ("off", "Off: new mail just shows here, and your AI agents work when you ask")] %}
-  <label style="font-weight:400"><input type="radio" name="triage_engine" value="{{ v }}" {{ 'checked' if s.triage_engine == v }}> {{ label }}</label>
-  {% endfor %}
-  <p class="muted">Claude Code is {{ "installed" if claude_found else "not installed on this computer" }}.</p>
-  <label for="poll">Check for new mail every (seconds)</label>
-  <input type="number" id="poll" name="poll_seconds" min="60" max="3600" value="{{ s.poll_seconds }}">
-</section>
-<section class="card">
-  <h2>Connect your AI</h2>
-  <p class="muted">Open Claude Code, Codex or Hermes once, then preview and apply the Mailroom connection from your terminal.</p>
-  <pre>mailroom install-clients
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="settings-grid">
+    <div>
+      <section class="card">
+        <div class="card-head"><h2>Automatic triage</h2><p class="muted">Choose how Mailroom handles incoming messages.</p></div>
+        <fieldset class="option-list">
+          <legend>AI engine</legend>
+          {% for v, label, description in [("auto", "Automatic", "Use Claude Code when available."), ("claude", "Claude Code", "Sort messages, draft replies and apply your auto-reply rules."), ("off", "Off", "Work with your mail only when you ask an interactive agent.")] %}
+          <label class="option-row">
+            <input type="radio" name="triage_engine" value="{{ v }}" {{ 'checked' if s.triage_engine == v }}>
+            <span>{{ label }}<small>{{ description }}</small></span>
+          </label>
+          {% endfor %}
+        </fieldset>
+        <p class="field-hint"><span class="pill {{ 'ok' if claude_found else 'warn' }}">{{ 'Claude Code installed' if claude_found else 'Claude Code not installed' }}</span></p>
+        <label for="triage-model">Background model</label>
+        <select id="triage-model" name="triage_model">
+          <option value="haiku" {{ 'selected' if s.triage_model == 'haiku' }}>Haiku · lighter triage</option>
+          <option value="sonnet" {{ 'selected' if s.triage_model == 'sonnet' }}>Sonnet · more capable</option>
+          {% if s.triage_model not in ['haiku', 'sonnet'] %}<option value="{{ s.triage_model }}" selected>{{ s.triage_model }} · custom</option>{% endif %}
+        </select>
+        <p class="field-hint">Haiku uses a lighter model for routine sorting. Both models are subject to your Claude Code plan limits.</p>
+        <div class="field-row" style="margin-top:20px">
+          <div><label for="poll">Check for new mail</label><p class="field-hint">Interval in seconds (60–3600).</p></div>
+          <input class="short-input" type="number" id="poll" name="poll_seconds" min="60" max="3600" value="{{ s.poll_seconds }}">
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Phone alerts</h2><p class="muted">Receive draft and triage notifications with ntfy.</p></div>
+        <label for="topic">Private ntfy topic</label>
+        <input type="text" id="topic" name="ntfy_topic" value="{{ s.ntfy_topic or '' }}" placeholder="mailroom-8f3k2q9z" autocomplete="off">
+        <p class="field-hint">Subscribe to the same topic in the ntfy app. Sender names, subjects and short summaries can be sent to this notification service.</p>
+        {% if s.ntfy_topic %}<div class="actions"><button class="compact" formaction="/settings/test-alert" formnovalidate>Send test alert</button></div>{% endif %}
+        <details {{ 'open' if s.phone_actions }}>
+          <summary>Draft approval from your phone</summary>
+          <p class="muted small" style="margin-top:10px">Tailscale must be installed on both devices and accessible only to your trusted private network.</p>
+          <span class="pill {{ 'ok' if tailscale_found else 'warn' }}">{{ 'Tailscale found' if tailscale_found else 'Tailscale not installed' }}</span>
+          <label class="check-row"><input type="checkbox" name="phone_actions" value="1" {{ 'checked' if s.phone_actions }}> Add Send and Ignore buttons to alerts</label>
+          {% if phone_status_url %}<p class="field-hint"><a href="{{ phone_status_url }}" rel="noreferrer" target="_blank">Open your private phone overview</a></p>{% endif %}
+        </details>
+      </section>
+    </div>
+    <aside>
+      <section class="card">
+        <div class="card-head"><h2>Connect your AI</h2><p class="muted">Claude Code, Codex and Hermes</p></div>
+        <label>Local MCP endpoint</label>
+        <code class="endpoint">{{ s.mcp_url }}</code>
+        {% if s.port_base != 8736 %}<p class="note small" style="margin-top:12px">Mailroom selected available ports for this Linux profile. Run client setup again to update existing connections.</p>{% endif %}
+        <h3 style="margin-top:20px">Set up or update connections</h3>
+        <p class="muted small">Open the AI client once. Preview the changes, then apply them in a terminal.</p>
+        <pre class="command-block">mailroom install-clients
 mailroom install-clients --apply</pre>
-  <p class="muted">Restart your AI client, then ask it to list your Mailroom mailboxes. Connected interactive agents can read and send mail.</p>
-</section>
-<section class="card">
-  <h2>Phone alerts</h2>
-  <p class="muted">Get a notification on your phone when a draft is waiting. Install the free <b>ntfy</b> app, subscribe to a topic name only you know, and enter it here.
-  Alerts can include sender names, subjects and short summaries sent to your chosen ntfy service.</p>
-  <label for="topic">Alert topic</label>
-  <input type="text" id="topic" name="ntfy_topic" value="{{ s.ntfy_topic or '' }}" placeholder="for example mailroom-8f3k2q9z" autocomplete="off">
-  {% if s.ntfy_topic %}<div class="actions"><button formaction="/settings/test-alert">Send a test alert</button></div>{% endif %}
-  <details {{ 'open' if s.phone_actions }}><summary>Advanced: approve drafts from your phone</summary>
-    <p class="muted">Adds Send and Ignore buttons to phone alerts. Needs <b>Tailscale</b> on this computer and your phone
-    ({{ "found" if tailscale_found else "not found on this computer" }}). The buttons only work over your private Tailscale network.</p>
-    <label style="font-weight:400"><input type="checkbox" name="phone_actions" value="1" {{ 'checked' if s.phone_actions }}> Add Send and Ignore buttons to phone alerts</label>
-  </details>
-</section>
-<div class="actions"><button class="primary">Save settings</button></div>
+        <p class="muted small">Restart your client and ask it to list your Mailroom mailboxes.</p>
+        <div class="note small">Connect only trusted clients. Interactive agents can read mail and send on request.</div>
+      </section>
+      <section class="card">
+        <h2>Recovery</h2>
+        <p class="muted small">If triage is unavailable, Mailroom holds unfinished messages for automatic retry. View the queue and retry from Overview.</p>
+        <a class="btn compact" href="/">View triage status</a>
+      </section>
+    </aside>
+  </div>
+  <div class="form-footer"><p class="muted">Changes apply to your local Mailroom instance.</p><button class="primary">Save settings</button></div>
 </form>
 {% endblock %}

@@ -41,6 +41,22 @@ def test_seen_roundtrip(store):
     assert store.get_seen("s@x.com") == 9
 
 
+def test_queued_watcher_draft_is_terminal_as_soon_as_it_is_saved(store):
+    store.enqueue_triage([{"mailbox": "s@x.com", "uid": 1}])
+    assert store.triage_status()["pending"] == 1
+    d = draft(store)
+    assert store.get_draft(d.id).body == "ok"
+    assert store.is_handled("s@x.com", 1)
+    assert store.triage_status()["pending"] == 0
+
+
+def test_queued_auto_send_is_not_retried_after_creating_send_record(store):
+    store.enqueue_triage([{"mailbox": "s@x.com", "uid": 1}])
+    store.record_send("s@x.com", "a@b.com", "reply", "t1", rule="hours", endpoint="watcher", triage_uid=1)
+    assert store.is_handled("s@x.com", 1)
+    assert store.triage_status()["pending"] == 0
+
+
 def test_claim_draft_once(store):
     d = draft(store)
     assert store.claim_draft(d.id, d.nonce, "sent").status == "sent"

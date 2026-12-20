@@ -26,7 +26,7 @@ padding:.75rem;border-radius:6px}}button{{font-size:1rem;padding:.6rem 1.2rem;ma
 <p class="meta">Why: {reason}</p><pre>{body}</pre>{controls}</body></html>"""
 
 
-def build_action_app(actions: Actions, store: Store, paths=None, port: int = ACTION_PORT) -> Starlette:
+def build_action_app(actions: Actions, store: Store, paths=None, port: int = ACTION_PORT, *, status_token: str) -> Starlette:
     async def act(request: Request):
         p = request.path_params
         if p["verb"] == "send":
@@ -56,7 +56,13 @@ def build_action_app(actions: Actions, store: Store, paths=None, port: int = ACT
                                          reason=escape(d.reason), body=escape(d.body), controls=controls))
 
     async def status(request: Request):
-        return HTMLResponse(status_html(actions, store, paths))
+        # Every local OS user can connect to loopback. Never expose approval links
+        # or mailbox metadata to another account without this instance's key.
+        key = request.query_params.get("key", "")
+        if not hmac.compare_digest(key.encode(), status_token.encode()):
+            return PlainTextResponse("Open the private phone overview link from Mailroom Settings.", status_code=401)
+        return HTMLResponse(status_html(actions, store, paths), headers={"Cache-Control": "no-store",
+                                                                        "Referrer-Policy": "no-referrer"})
 
     app = Starlette(routes=[
         Route("/", status, methods=["GET"]),

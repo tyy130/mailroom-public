@@ -1,20 +1,21 @@
 {% extends "base.html" %}
+{% block title %}Accounts · Mailroom{% endblock %}
 {% block body %}
-<div class="actions" style="justify-content:space-between;align-items:center;margin-top:0">
-  <h1>Accounts</h1><a class="btn primary" href="/accounts/add">Add account</a>
-</div>
+<header class="page-heading">
+  <div><h1>Accounts</h1><p class="muted">Connect and manage the mail providers your AI can access.</p></div>
+  <a class="btn primary" href="/accounts/add">Add account</a>
+</header>
 <section class="card">
-{% if rows %}
-<table><tr><th>Account</th><th>Sign-in</th><th>Status</th><th></th></tr>
-{% for r in rows %}
-<tr><td><b>{{ r.address }}</b>{% if r.name %}<div class="muted">{{ r.name }}</div>{% endif %}</td>
-<td>{{ r.kind }}</td>
-<td>{% if r.problem %}<span class="pill warn">{{ r.problem }}</span>{% else %}<span class="pill ok">OK</span>{% endif %}</td>
-<td><a class="btn" href="/accounts/{{ r.id }}/edit">Edit</a> <a class="btn" href="/accounts/{{ r.id }}/remove">Remove</a></td></tr>
-{% endfor %}</table>
-{% else %}
-<p class="muted">No accounts yet. Add one to let Mailroom and your AI agents work with your mail.</p>
-{% endif %}
+  <div class="card-head"><h2>Connected accounts</h2><p class="muted">{{ rows|length }} {{ 'account' if rows|length == 1 else 'accounts' }} configured</p></div>
+  {% if rows %}
+  <div class="table-wrap"><table><tr><th>Account</th><th>Sign-in method</th><th>Status</th><th></th></tr>
+    {% for r in rows %}
+    <tr><td><b>{{ r.address }}</b>{% if r.name %}<div class="muted">{{ r.name }}</div>{% endif %}</td><td>{{ r.kind }}</td>
+      <td>{% if r.problem %}<span class="pill warn">{{ r.problem }}</span>{% else %}<span class="pill ok">Connected</span>{% endif %}</td>
+      <td><div class="actions"><a class="btn compact" href="/accounts/{{ r.id }}/edit">Edit</a><a class="btn compact danger" href="/accounts/{{ r.id }}/remove">Remove</a></div></td></tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<div class="empty-state"><h3>No accounts yet</h3><p class="muted">Add your first email account to get started.</p><a class="btn primary compact" href="/accounts/add">Add account</a></div>{% endif %}
 </section>
-<p class="muted">Passwords and tokens are kept in your system keychain. Mailroom never shows them again, and AI agents never see them.</p>
+<p class="note small">Mail-provider passwords and tokens stay in your system keychain. Mailroom exposes mail tools to connected agents.</p>
 {% endblock %}

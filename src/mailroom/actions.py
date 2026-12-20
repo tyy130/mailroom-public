@@ -133,7 +133,7 @@ class Actions:
             if not reasons:
                 # Count it before sending: a timeout after Hostinger accepted it must still count.
                 send_id = self.store.record_send(mailbox, msg.sender.address, subject, key, rule=rule_name,
-                                                 endpoint="watcher")
+                                                 endpoint="watcher", triage_uid=uid)
                 try:
                     client.send(rid, to=[msg.sender.address], subject=subject, text=body, in_reply_to=(folder, uid))
                 except HostingerError as e:

@@ -25,8 +25,9 @@ class Settings:
     ntfy_server: str = "https://ntfy.sh"
     phone_actions: bool = False
     triage_engine: Literal["auto", "claude", "off"] = "auto"
-    triage_model: str = "sonnet"
+    triage_model: str = "haiku"
     poll_seconds: int = 120
+    port_base: int = UI_PORT
 
     def with_(self, **kw) -> "Settings":
         return replace(self, **kw)
@@ -39,14 +40,18 @@ class Settings:
     @property
     def action_base(self) -> str:
         """Where phone buttons point. Empty = no phone buttons (alerts are informational)."""
-        return tailnet_base() if self.phone_actions else ""
+        return tailnet_base(self.port_base + 2) if self.phone_actions else ""
+
+    @property
+    def mcp_url(self) -> str:
+        return f"http://127.0.0.1:{self.port_base + 1}/mcp"
 
 
-def tailnet_base() -> str:
+def tailnet_base(port: int = ACTION_PORT) -> str:
     try:
         out = subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=10)
         name = json.loads(out.stdout)["Self"]["DNSName"].rstrip(".")
-        return f"https://{name}:{ACTION_PORT}"
+        return f"https://{name}:{port}"
     except Exception:  # noqa: BLE001
         return ""
 
@@ -75,7 +80,10 @@ def load_settings(paths: Paths, home: Path | None = None) -> Settings:
     known = {k: raw[k] for k in Settings.__dataclass_fields__ if k in raw}
     try:
         s = Settings(**known)
-        s = s.with_(poll_seconds=max(60, min(3600, int(s.poll_seconds))))
+        base = int(s.port_base)
+        if not 1024 <= base <= 65533:
+            raise ValueError("port_base must be between 1024 and 65533")
+        s = s.with_(poll_seconds=max(60, min(3600, int(s.poll_seconds))), port_base=base)
     except (TypeError, ValueError) as e:
         raise ConfigError(f"{f}: {e}") from None
     if s.triage_engine not in ENGINES:

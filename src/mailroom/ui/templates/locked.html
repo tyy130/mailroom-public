@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% block title %}Sign in · Mailroom{% endblock %}
 {% block body %}
-<section class="card narrow center">
+<section class="card narrow center locked-card">
+  <img src="/assets/mailroom.svg" alt="">
   <h1>Open Mailroom from your app menu</h1>
-  <p class="muted">For your safety, this page only opens through the Mailroom app on this computer.
-  Click <b>Mailroom</b> in your app menu, or <b>Open Mailroom</b> in its tray icon.</p>
+  <p class="muted">Open the desktop app or select <b>Open Mailroom</b> from its tray menu to start a new local sign-in session.</p>
 </section>
 {% endblock %}

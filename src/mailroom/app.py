@@ -20,7 +20,6 @@ from typing import Callable
 
 from . import control
 from .notify import notify_desktop
-from .settings import UI_PORT
 
 log = logging.getLogger("mailroom.app")
 
@@ -100,10 +99,16 @@ def main(argv: list[str] | None = None, *, sock: Path | None = None, core_factor
 
     core = (core_factory or _default_core)()
     links, sessions = LoginLinks(), Sessions()
-    core.add_server(build_ui_app(core, links, sessions, port=UI_PORT), UI_PORT)
+
+    try:
+        core.start(ui_factory=lambda port: build_ui_app(core, links, sessions, port=port))
+    except (OSError, RuntimeError) as e:
+        log.warning("Mailroom startup failed: %s", e)
+        notify("Mailroom", str(e))
+        return 1
 
     def login_url() -> str:
-        return f"http://127.0.0.1:{UI_PORT}/login/{links.new()}"
+        return f"http://127.0.0.1:{core.ui_port}/login/{links.new()}"
 
     def open_ui() -> None:
         if not open_browser(login_url()):
@@ -122,8 +127,12 @@ def main(argv: list[str] | None = None, *, sock: Path | None = None, core_factor
         return "?"
 
     srv = control.ControlServer(sock, handle)
-    srv.start()
-    core.start()
+    try:
+        srv.start()
+    except OSError as e:
+        core.stop()
+        notify("Mailroom", f"Could not start the desktop control socket: {e}")
+        return 1
     if threading.current_thread() is threading.main_thread():
         for sig in (signal.SIGTERM, signal.SIGINT):
             signal.signal(sig, lambda *_: menu.quit())

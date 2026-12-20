@@ -1,6 +1,6 @@
 [project]
 name = "mailroom"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local mail hub that lets AI agents read, sort and answer email without seeing your passwords"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]

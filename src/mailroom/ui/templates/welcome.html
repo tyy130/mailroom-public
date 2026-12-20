@@ -1,12 +1,13 @@
 {% extends "base.html" %}
+{% block title %}Welcome · Mailroom{% endblock %}
 {% block body %}
-<section class="card narrow">
+<section class="card narrow welcome-card">
   <h1>Welcome to Mailroom</h1>
-  <p>Mailroom lets your AI agents read, sort and answer your email, without ever seeing your passwords.</p>
-  <ol>
-    <li><b>Add your mail accounts.</b> Passwords stay in your system keychain.</li>
-    <li><b>Choose what can be sent on its own.</b> Background replies start as drafts you approve here.</li>
-    <li><b>Connect your AI.</b> Trusted interactive agents can read mail and send on request.</li>
+  <p class="muted">Connect email to your AI agents with mail tools that keep your provider credentials in your system keychain.</p>
+  <ol class="steps">
+    <li><span class="step-number">1</span><div><b>Add your accounts</b><p class="muted">Connect Gmail, Hostinger or another IMAP/SMTP provider.</p></div></li>
+    <li><span class="step-number">2</span><div><b>Review drafts</b><p class="muted">Background replies wait for your approval unless you configure automatic reply rules.</p></div></li>
+    <li><span class="step-number">3</span><div><b>Connect your AI</b><p class="muted">Use the local MCP endpoint with your trusted interactive agents.</p></div></li>
   </ol>
   <div class="actions"><a class="btn primary" href="/accounts/add">Add your first account</a><a class="btn" href="/?skip=1">Skip for now</a></div>
 </section>

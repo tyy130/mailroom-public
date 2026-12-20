@@ -11,6 +11,8 @@ from mailroom.web import build_action_app
 from tests.fakes import FakeClient, FakeNotifier
 from tests.test_keystore import MemKeyring
 
+STATUS_TOKEN = "private-overview-key"
+
 
 @pytest.fixture
 def env(tmp_path):
@@ -24,7 +26,7 @@ def env(tmp_path):
     store = Store(tmp_path / "m.db")
     actions = Actions(reg, store, lambda: Rules(), FakeNotifier())
     d = actions.propose_draft("support@x.com", "INBOX", 3, "<script>alert(1)</script> hello", "r")
-    return TestClient(build_action_app(actions, store), base_url="http://127.0.0.1:8738"), d, client
+    return TestClient(build_action_app(actions, store, status_token=STATUS_TOKEN), base_url="http://127.0.0.1:8738"), d, client
 
 
 def test_send_then_replay_says_already_handled(env):
@@ -82,6 +84,14 @@ def test_configured_phone_host_can_review_and_approve_draft(env):
     assert len(client.sent) == 1
 
 
+def test_another_local_user_cannot_discover_draft_links(env):
+    c, d, _ = env
+    for url in ("/", "/?key=another-account"):
+        r = c.get(url)
+        assert r.status_code == 401 and d.nonce not in r.text and d.to not in r.text
+    assert d.nonce in c.get(f"/?key={STATUS_TOKEN}").text
+
+
 def test_handled_draft_page_shows_status_without_buttons(env):
     c, d, _ = env
     c.post(f"/act/{d.id}/{d.nonce}/ignore")
@@ -110,12 +120,12 @@ def status_env(tmp_path):
     actions = Actions(reg, store, lambda: rules, FakeNotifier())
     d = actions.propose_draft("support@x.com", "INBOX", 3, "hello", "r")
     store.record_send("sales@x.com", "ann@b.com", "Re: <hours>", "t1", "hours", "auto")
-    return TestClient(build_action_app(actions, store, paths), base_url="http://127.0.0.1:8738"), d, client, paths, reg
+    return TestClient(build_action_app(actions, store, paths, status_token=STATUS_TOKEN), base_url="http://127.0.0.1:8738"), d, client, paths, reg
 
 
 def test_status_page_lists_mailboxes_drafts_and_sends(status_env):
     c, d, client, _, _ = status_env
-    r = c.get("/")
+    r = c.get(f"/?key={STATUS_TOKEN}")
     assert r.status_code == 200
     t = r.text
     assert "support@x.com" in t and "sales@x.com" in t
@@ -131,14 +141,14 @@ def test_status_page_shows_paused_watcher_and_domain(status_env):
     c, _, _, paths, reg = status_env
     (paths.state_dir / "paused").touch()
     reg.pause_domain("x.com", "token rejected")
-    t = c.get("/").text
+    t = c.get(f"/?key={STATUS_TOKEN}").text
     assert "Watcher: paused" in t
     assert "x.com" in t and "token rejected" in t
 
 
 def test_status_page_never_shows_tokens(status_env):
     c, *_ = status_env
-    assert "TOKSECRET123" not in c.get("/").text
+    assert "TOKSECRET123" not in c.get(f"/?key={STATUS_TOKEN}").text
 
 
 def test_recent_sends_newest_first_and_capped(tmp_path):

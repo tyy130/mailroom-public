@@ -211,6 +211,7 @@ def routes(ui, page, action) -> list:
         if acc is None:
             return PlainTextResponse("Not found", status_code=404)
         core.accounts.remove(acc.id)
+        core.store.discard_triage_account(acc.address, domain=acc.kind == "hostinger")
         await run_in_threadpool(core.reload_accounts)
         return RedirectResponse("/accounts?msg=removed", status_code=303)
 

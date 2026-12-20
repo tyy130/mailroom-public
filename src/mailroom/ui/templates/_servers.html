@@ -1,17 +1,14 @@
-<details {{ 'open' if open_servers }}><summary>Server settings</summary>
-<label>Username</label><input type="text" name="username" value="{{ username }}">
-<div class="row">
-  <div><label>Incoming (IMAP) server</label><input type="text" name="imap_host" value="{{ imap.host if imap else '' }}"></div>
-  <div><label>Port</label><input type="number" name="imap_port" value="{{ imap.port if imap else 993 }}"></div>
-  <div><label>Security</label><select name="imap_security">
-    {% for v, l in [('ssl','SSL/TLS'),('starttls','STARTTLS')] %}<option value="{{ v }}" {{ 'selected' if imap and imap.security == v }}>{{ l }}</option>{% endfor %}
-  </select></div>
-</div>
-<div class="row">
-  <div><label>Outgoing (SMTP) server</label><input type="text" name="smtp_host" value="{{ smtp.host if smtp else '' }}"></div>
-  <div><label>Port</label><input type="number" name="smtp_port" value="{{ smtp.port if smtp else 465 }}"></div>
-  <div><label>Security</label><select name="smtp_security">
-    {% for v, l in [('ssl','SSL/TLS'),('starttls','STARTTLS')] %}<option value="{{ v }}" {{ 'selected' if smtp and smtp.security == v }}>{{ l }}</option>{% endfor %}
-  </select></div>
-</div>
+<details {{ 'open' if open_servers }}>
+  <summary>Server settings</summary>
+  <label for="username">Username</label><input type="text" id="username" name="username" value="{{ username }}">
+  <div class="server-grid">
+    <div><label for="imap_host">Incoming (IMAP)</label><input type="text" id="imap_host" name="imap_host" value="{{ imap.host if imap else '' }}"></div>
+    <div><label for="imap_port">Port</label><input type="number" id="imap_port" name="imap_port" value="{{ imap.port if imap else 993 }}"></div>
+    <div><label for="imap_security">Security</label><select id="imap_security" name="imap_security">{% for v, l in [('ssl','SSL/TLS'),('starttls','STARTTLS')] %}<option value="{{ v }}" {{ 'selected' if imap and imap.security == v }}>{{ l }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="server-grid">
+    <div><label for="smtp_host">Outgoing (SMTP)</label><input type="text" id="smtp_host" name="smtp_host" value="{{ smtp.host if smtp else '' }}"></div>
+    <div><label for="smtp_port">Port</label><input type="number" id="smtp_port" name="smtp_port" value="{{ smtp.port if smtp else 465 }}"></div>
+    <div><label for="smtp_security">Security</label><select id="smtp_security" name="smtp_security">{% for v, l in [('ssl','SSL/TLS'),('starttls','STARTTLS')] %}<option value="{{ v }}" {{ 'selected' if smtp and smtp.security == v }}>{{ l }}</option>{% endfor %}</select></div>
+  </div>
 </details>

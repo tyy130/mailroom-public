@@ -15,6 +15,7 @@ PENDING_TTL = timedelta(days=7)
 RESOLVED_TTL = timedelta(days=30)
 SENDS_TTL = timedelta(days=90)
 DRAFT_CAP = 2000
+TRIAGE_CAP = 5000
 
 
 def utcnow() -> datetime:
@@ -56,6 +57,10 @@ CREATE INDEX IF NOT EXISTS sends_thread ON sends(thread_key, at);
 CREATE INDEX IF NOT EXISTS sends_to ON sends(to_addr, at);
 CREATE TABLE IF NOT EXISTS handled (mailbox TEXT NOT NULL, uid INTEGER NOT NULL, outcome TEXT NOT NULL,
   at REAL NOT NULL, PRIMARY KEY (mailbox, uid));
+CREATE TABLE IF NOT EXISTS triage_pending (
+  mailbox TEXT NOT NULL, uid INTEGER NOT NULL, queued_at REAL NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+  retry_at REAL NOT NULL DEFAULT 0, error TEXT, alerted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (mailbox, uid)
+);
 """
 
 
@@ -98,6 +103,96 @@ class Store:
         self._q("INSERT INTO seen(mailbox, uid) VALUES(?, ?) ON CONFLICT(mailbox) DO UPDATE SET uid=excluded.uid",
                 (mailbox, int(uid)))
 
+    def reset_mailbox_tracking(self, mailbox: str, validity: int, top_uid: int) -> None:
+        """UIDs belong to one mailbox epoch; never retry IDs from a rebuilt inbox."""
+        address = mailbox.lower()
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._db.execute("DELETE FROM handled WHERE mailbox=?", (address,))
+                self._db.execute("DELETE FROM triage_pending WHERE mailbox=?", (address,))
+                self._db.execute("INSERT OR REPLACE INTO uidvalidity(mailbox,value) VALUES(?,?)", (address, validity))
+                self._db.execute("INSERT OR REPLACE INTO seen(mailbox,uid) VALUES(?,?)", (address, top_uid))
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+
+    # durable triage queue
+    def enqueue_triage(self, messages: list[dict]) -> None:
+        """Advance the polling cursor only once the corresponding IDs are durable."""
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                count = self._db.execute("SELECT COUNT(*) FROM triage_pending").fetchone()[0]
+                for m in messages:
+                    mailbox, uid = m["mailbox"].lower(), int(m["uid"])
+                    known = self._db.execute("SELECT 1 FROM handled WHERE mailbox=? AND uid=? UNION ALL "
+                                             "SELECT 1 FROM triage_pending WHERE mailbox=? AND uid=?",
+                                             (mailbox, uid, mailbox, uid)).fetchone()
+                    if not known:
+                        if count >= TRIAGE_CAP:
+                            break
+                        self._db.execute("INSERT INTO triage_pending(mailbox,uid,queued_at) VALUES(?,?,?)",
+                                         (mailbox, uid, self._ts()))
+                        count += 1
+                    self._db.execute("INSERT INTO seen(mailbox,uid) VALUES(?,?) ON CONFLICT(mailbox) "
+                                     "DO UPDATE SET uid=MAX(seen.uid,excluded.uid)", (mailbox, uid))
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+
+    def due_triage(self, mailboxes: list[str], now: float, limit: int) -> list[dict]:
+        if not mailboxes:
+            return []
+        placeholders = ",".join("?" for _ in mailboxes)
+        rows = self._q(f"SELECT mailbox,uid,attempts FROM triage_pending WHERE mailbox IN ({placeholders}) "
+                       "AND retry_at<=? ORDER BY queued_at,mailbox,uid LIMIT ?", (*mailboxes, now, limit)).fetchall()
+        return [dict(row) for row in rows]
+
+    def defer_triage(self, messages: list[dict], error: str, retry_at: float) -> None:
+        with self._lock:
+            self._db.executemany("UPDATE triage_pending SET attempts=attempts+1,error=?,retry_at=? WHERE mailbox=? AND uid=?",
+                                 [(error, retry_at, m["mailbox"], m["uid"]) for m in messages])
+
+    def triage_provider_backoff(self, errors: frozenset[str]) -> float:
+        marks = ",".join("?" for _ in errors)
+        row = self._q(f"SELECT MAX(retry_at) FROM triage_pending WHERE error IN ({marks})", tuple(errors)).fetchone()
+        return row[0] or 0
+
+    def retry_triage_now(self) -> None:
+        self._q("UPDATE triage_pending SET retry_at=0")
+
+    def triage_status(self) -> dict:
+        count = self._q("SELECT COUNT(*) FROM triage_pending").fetchone()[0]
+        failure = self._q("SELECT error,retry_at,attempts FROM triage_pending WHERE error IS NOT NULL "
+                          "ORDER BY attempts DESC,retry_at DESC LIMIT 1").fetchone()
+        return {"pending": count, "error": failure["error"] if failure else None,
+                "retry_at": failure["retry_at"] if failure else 0, "attempts": failure["attempts"] if failure else 0}
+
+    def claim_triage_alert(self, urgent: bool = False) -> bool:
+        """One notification during a failure episode, including after a restart."""
+        with self._lock:
+            attempts, alerted = self._db.execute("SELECT MAX(attempts),MAX(alerted) FROM triage_pending WHERE error IS NOT NULL").fetchone()
+            if attempts is None or alerted or (attempts < 2 and not urgent):
+                return False
+            self._db.execute("UPDATE triage_pending SET alerted=1 WHERE error IS NOT NULL")
+            return True
+
+    def discard_triage_account(self, mailbox: str, domain: bool = False) -> None:
+        if domain:
+            self._q("DELETE FROM triage_pending WHERE substr(mailbox,instr(mailbox,'@')+1)=?", (mailbox.lower(),))
+        else:
+            self._q("DELETE FROM triage_pending WHERE mailbox=?", (mailbox.lower(),))
+
+    def _finish_queued(self, mailbox: str, uid: int, outcome: str) -> None:
+        """Inside an existing transaction, complete an item only if it was queued."""
+        mailbox = mailbox.lower()
+        if self._db.execute("DELETE FROM triage_pending WHERE mailbox=? AND uid=?", (mailbox, uid)).rowcount:
+            self._db.execute("INSERT OR REPLACE INTO handled(mailbox,uid,outcome,at) VALUES(?,?,?,?)",
+                             (mailbox, uid, outcome, self._ts()))
+
     # drafts
     def _draft(self, r: sqlite3.Row) -> Draft:
         return Draft(id=r["id"], nonce=r["nonce"], mailbox=r["mailbox"], folder=r["folder"], uid=r["uid"],
@@ -108,9 +203,18 @@ class Store:
     def add_draft(self, mailbox: str, folder: str, uid: int, to: str, subject: str, body: str, reason: str,
                   source: Literal["watcher", "interactive"]) -> Draft:
         did, nonce = uuid.uuid4().hex, secrets.token_urlsafe(16)
-        self._q("INSERT INTO drafts(id, nonce, mailbox, folder, uid, to_addr, subject, body, reason, source, status,"
-                " created_at) VALUES(?,?,?,?,?,?,?,?,?,?, 'pending', ?)",
-                (did, nonce, mailbox, folder, int(uid), to, subject, body, reason, source, self._ts()))
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._db.execute("INSERT INTO drafts(id, nonce, mailbox, folder, uid, to_addr, subject, body, reason, source, status,"
+                                 " created_at) VALUES(?,?,?,?,?,?,?,?,?,?, 'pending', ?)",
+                                 (did, nonce, mailbox, folder, int(uid), to, subject, body, reason, source, self._ts()))
+                if source == "watcher" and folder == "INBOX":
+                    self._finish_queued(mailbox, uid, "draft")
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
         return self.get_draft(did)
 
     def get_draft(self, id: str) -> Draft | None:
@@ -148,10 +252,21 @@ class Store:
 
     # sends
     def record_send(self, mailbox: str, to: str, subject: str, thread_key: str, rule: str | None,
-                    endpoint: str) -> int:
-        cur = self._q("INSERT INTO sends(mailbox, to_addr, subject, thread_key, rule, endpoint, at)"
-                      " VALUES(?,?,?,?,?,?,?)", (mailbox.lower(), to, subject, thread_key, rule, endpoint, self._ts()))
-        return cur.lastrowid
+                    endpoint: str, *, triage_uid: int | None = None) -> int:
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                cur = self._db.execute("INSERT INTO sends(mailbox, to_addr, subject, thread_key, rule, endpoint, at)"
+                                       " VALUES(?,?,?,?,?,?,?)", (mailbox.lower(), to, subject, thread_key, rule, endpoint, self._ts()))
+                if triage_uid is not None:
+                    # An auto-send may be accepted before a crash or lost connection.
+                    # Reserve its outcome before sending so retries cannot send it twice.
+                    self._finish_queued(mailbox, triage_uid, "auto:outcome_unknown")
+                self._db.execute("COMMIT")
+                return cur.lastrowid
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
 
     def delete_send(self, send_id: int) -> None:
         self._q("DELETE FROM sends WHERE id=?", (send_id,))
@@ -187,8 +302,17 @@ class Store:
 
     # handled (watcher bookkeeping)
     def mark_handled(self, mailbox: str, uid: int, outcome: str) -> None:
-        self._q("INSERT OR REPLACE INTO handled(mailbox, uid, outcome, at) VALUES(?,?,?,?)",
-                (mailbox, int(uid), outcome, self._ts()))
+        mailbox = mailbox.lower()
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._db.execute("INSERT OR REPLACE INTO handled(mailbox, uid, outcome, at) VALUES(?,?,?,?)",
+                                 (mailbox, int(uid), outcome, self._ts()))
+                self._db.execute("DELETE FROM triage_pending WHERE mailbox=? AND uid=?", (mailbox, int(uid)))
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
 
     def is_handled(self, mailbox: str, uid: int) -> bool:
         return self._q("SELECT 1 FROM handled WHERE mailbox=? AND uid=?", (mailbox, int(uid))).fetchone() is not None

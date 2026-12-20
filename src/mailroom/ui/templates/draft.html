@@ -1,23 +1,18 @@
 {% extends "base.html" %}
+{% block title %}Review draft · Mailroom{% endblock %}
 {% block body %}
+<a class="back-link" href="/">← Overview</a>
+<header class="page-heading"><div><h1>Review draft</h1><p class="muted">Check the recipient and message before sending.</p></div><span class="pill {{ 'warn' if d.status == 'pending' else 'ok' }}">{{ 'Awaiting approval' if d.status == 'pending' else d.status }}</span></header>
 <section class="card">
-  <p class="muted">From <b>{{ d.mailbox }}</b> to <b>{{ d.to }}</b> · {{ d.reason }}</p>
-  <h1>{{ d.subject }}</h1>
+  <h2>{{ d.subject }}</h2>
+  <dl class="metadata"><div><dt>From</dt><dd>{{ d.mailbox }}</dd></div><div><dt>To</dt><dd>{{ d.to }}</dd></div><div><dt>Reason</dt><dd>{{ d.reason }}</dd></div></dl>
   {% if d.status == "pending" %}
   <form method="post" action="/drafts/{{ d.id }}/send">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label for="body">Reply</label>
     <textarea id="body" name="body">{{ d.body }}</textarea>
-    <div class="actions">
-      <button class="primary">Send</button>
-      <button formaction="/drafts/{{ d.id }}/save">Save changes</button>
-      <button formaction="/drafts/{{ d.id }}/ignore" class="danger">Ignore</button>
-      <a class="btn" href="/">Back</a>
-    </div>
+    <div class="actions split"><div class="secondary-actions"><button formaction="/drafts/{{ d.id }}/ignore" class="danger">Ignore</button><button formaction="/drafts/{{ d.id }}/save">Save changes</button></div><button class="primary">Send reply</button></div>
   </form>
-  {% else %}
-  <pre class="note" style="white-space:pre-wrap">{{ d.body }}</pre>
-  <p><span class="pill">{{ d.status }}</span> <a href="/">Back</a></p>
-  {% endif %}
+  {% else %}<pre class="note message-body">{{ d.body }}</pre><a class="btn" href="/">Back to overview</a>{% endif %}
 </section>
 {% endblock %}

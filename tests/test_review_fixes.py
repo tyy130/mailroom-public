@@ -152,7 +152,7 @@ def test_reply_interactive_with_bad_reply_to_uses_from(env):
 
 
 # Important 4: per-uid handled tracking
-def test_unhandled_messages_retried_alone_then_alerted(env):
+def test_unhandled_messages_retried_alone_then_queued_before_alerting(env):
     calls = {"n": 0}
 
     def handle(m):
@@ -165,8 +165,12 @@ def test_unhandled_messages_retried_alone_then_alerted(env):
     client.add("AC2", 2)
     w.cycle()
     assert [[m["uid"] for m in b] for b in runner.batches] == [[1, 2], [2]]
-    assert "1 message" in notifier.sent[-1]["message"]
+    assert notifier.sent == [] and store.triage_status()["pending"] == 1
     assert store.get_seen("info@x.com") == 2
+    w.retry_now()
+    w.cycle()
+    assert [[m["uid"] for m in b] for b in runner.batches[-2:]] == [[2], [2]]
+    assert "1 message" in notifier.sent[-1]["message"]
 
 
 def test_terminal_watcher_tools_mark_handled(env):

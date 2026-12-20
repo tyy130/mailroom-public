@@ -91,7 +91,8 @@ def build_ui_app(core, links: LoginLinks, sessions: Sessions, port: int = 8736, 
         r.set_cookie(COOKIE, sid, httponly=True, samesite="strict", path="/", max_age=int(sessions.ttl))
         return r
 
-    routes = [Route("/login/{token}", login), Mount("/static", StaticFiles(directory=HERE / "static"), name="static")]
+    routes = [Route("/login/{token}", login), Mount("/static", StaticFiles(directory=HERE / "static"), name="static"),
+              Mount("/assets", StaticFiles(directory=HERE.parent / "assets"), name="assets")]
 
     from . import screens
     routes += screens.routes(ui, page(ui), action(ui))

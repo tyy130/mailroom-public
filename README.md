@@ -40,13 +40,19 @@ Then apply it. Every config file is backed up first:
 mailroom install-clients --apply
 ```
 
-Supported today: Claude Code, Codex and Hermes. Open your chosen client once before applying setup, then restart the client after connecting. Try asking it to list your Mailroom mailboxes. Connect only clients you trust to read and send mail. Any other app that speaks MCP can connect to `http://127.0.0.1:8737/mcp` with the local bearer key in `~/.config/mailroom/interactive.token`.
+Supported today: Claude Code, Codex and Hermes. Open your chosen client once before applying setup, then restart the client after connecting. Try asking it to list your Mailroom mailboxes. Connect only clients you trust to read and send mail. Any other app that speaks MCP can use the local endpoint shown in **Settings** with the bearer key in `~/.config/mailroom/interactive.token`.
+
+Mailroom normally uses local ports 8736–8738. If they are occupied, it reserves a different set for your Linux login and remembers those ports. Run `mailroom install-clients --apply` again if existing clients need to be reconnected to a changed endpoint.
 
 ## Phone alerts (optional)
 
 Mailroom can notify your phone when a draft is waiting, using the free [ntfy](https://ntfy.sh) app. Subscribe to a topic name only you know and enter it in **Settings**. Alerts can include sender names, subjects and short AI-generated summaries, which are sent to the configured ntfy service. Full message bodies stay out of alerts.
 
-If you use [Tailscale](https://tailscale.com) on both your computer and phone, alerts can also carry **Send** and **Ignore** buttons. Those buttons only work over your private Tailscale network.
+If you use [Tailscale](https://tailscale.com) on both your computer and phone, alerts can also carry **Send** and **Ignore** buttons. Those buttons only work over your private Tailscale network. The private phone overview link is available in **Settings** when phone approvals are configured.
+
+## Triage recovery
+
+Mailroom keeps unfinished triage message IDs in a local retry queue. Temporary API and connectivity failures retry with increasing delays, and usage-limit failures wait for Claude Code's reported reset time when available. Handled messages are removed from the queue. Overview shows pending messages, recovery instructions and **Retry now**. Haiku is the default model for new setups; choose Sonnet or retain a custom model in Settings.
 
 ## Automatic replies
 
@@ -82,6 +88,7 @@ Everything Mailroom keeps is capped, so it never grows without bound.
 | Log file | 1 MB × 3 files, passwords and tokens masked |
 | Automatic replies | 10 per mailbox per day (adjustable), 100 total, one per conversation per 24 hours |
 | Triage | up to 25 messages per run |
+| Triage retry queue | up to 5,000 message IDs, retained until handled or removed with the account |
 
 ## Build from source
 
@@ -103,7 +110,7 @@ cp packaging/mailroomd.service ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now mailroomd
 ```
 
-Add Hostinger domains with `mailroom add-domain example.com` (it asks for the API token at a hidden prompt). Optional settings in `~/.config/mailroom/settings.yaml`: `ntfy_topic`, `ntfy_server`, `action_base`, `triage_model` (default `sonnet`), `poll_seconds` (default 120).
+Add Hostinger domains with `mailroom add-domain example.com` (it asks for the API token at a hidden prompt). Optional settings in `~/.config/mailroom/settings.yaml` include `ntfy_topic`, `ntfy_server`, `phone_actions`, `triage_model` (default `haiku`), and `poll_seconds` (default 120).
 
 ## License
 

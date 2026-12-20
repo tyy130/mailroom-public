@@ -7,6 +7,7 @@ from mailroom import cli, keystore
 from mailroom.config import Paths
 from mailroom.hostinger import AuthError, MailboxRef
 from mailroom.logging_setup import RedactFilter
+from mailroom.settings import Settings, save_settings
 from tests.test_keystore import MemKeyring
 
 
@@ -91,6 +92,26 @@ def test_install_clients_without_claude_configures_codex(paths, tmp_path, monkey
     out = capsys.readouterr().out
     assert "Claude Code: not installed, skipped" in out and "Codex: added" in out
     assert token not in out
+
+
+def test_install_clients_updates_only_mailroom_urls_for_selected_ports(paths, tmp_path, monkeypatch, capsys):
+    home = tmp_path / "home"
+    codex = home / ".codex" / "config.toml"
+    hermes = home / ".hermes" / "config.yaml"
+    for config in (codex, hermes):
+        config.parent.mkdir(parents=True)
+    codex.write_text('[mcp_servers.mailroom]\nurl = "http://127.0.0.1:8737/mcp"\n'
+                     '[mcp_servers.other]\nurl = "http://127.0.0.1:8737/mcp"\n')
+    hermes.write_text('mcp_servers:\n  mailroom:\n    url: http://127.0.0.1:8737/mcp\n'
+                      '  other:\n    url: http://127.0.0.1:8737/mcp\n')
+    monkeypatch.setattr(cli, "HOME", home)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    save_settings(paths, Settings(port_base=8742))
+    assert cli.main(["install-clients", "--apply"]) == 0
+    for config in (codex, hermes):
+        assert config.read_text().count("http://127.0.0.1:8743/mcp") == 1
+        assert config.read_text().count("http://127.0.0.1:8737/mcp") == 1
+    assert "--https=8744" in capsys.readouterr().out
 
 
 def test_pause_resume(paths):
